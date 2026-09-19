@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "workpulse": {
+      "command": "python",
+      "args": ["-m", "workpulse_mcp.server"],
+      "env": {
+        "WORKPULSE_API_URL": "http://localhost:8080",
+        "WORKPULSE_USERNAME": "<your-username>",
+        "WORKPULSE_PASSWORD": "<your-password>",
+        "OCR_PIPELINE_URL": "http://localhost:8000"
+      }
+    }
+  }
+}
