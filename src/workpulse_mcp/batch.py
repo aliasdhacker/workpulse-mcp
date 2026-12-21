@@ -85,6 +85,9 @@ class BatchTracker:
     async def rollback_batch(self, batch_id: str, client: WorkPulseClient) -> dict:
         """Delete all items in a batch in reverse order.
 
+        The batch is only marked rolled back once every item is gone, so a
+        partial failure can be retried. A 404 counts as already deleted.
+
         Returns a summary with success/failure counts.
         """
         batch = self._data["batches"].get(batch_id)
@@ -97,24 +100,31 @@ class BatchTracker:
         failed = 0
         errors: list[str] = []
 
-        for item in reversed(batch["items"]):
+        pending = [item for item in batch["items"] if not item.get("deleted")]
+
+        for item in reversed(pending):
             try:
                 await client.delete(item["endpoint"])
-                succeeded += 1
-                logger.info(f"Rolled back {item['type']} id={item['id']}")
             except APIError as e:
-                failed += 1
-                msg = f"Failed to delete {item['type']} id={item['id']}: {e}"
-                errors.append(msg)
-                logger.warning(msg)
+                if e.status_code != 404:
+                    failed += 1
+                    msg = f"Failed to delete {item['type']} id={item['id']}: {e}"
+                    errors.append(msg)
+                    logger.warning(msg)
+                    continue
+            item["deleted"] = True
+            self._save()
+            succeeded += 1
+            logger.info(f"Rolled back {item['type']} id={item['id']}")
 
-        batch["rolled_back"] = True
+        batch["rolled_back"] = failed == 0
         self._save()
 
         return {
             "batch_id": batch_id,
             "batch_name": batch["name"],
             "total_items": len(batch["items"]),
+            "rolled_back": batch["rolled_back"],
             "succeeded": succeeded,
             "failed": failed,
             "errors": errors,
