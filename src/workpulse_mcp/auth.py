@@ -39,7 +39,7 @@ class AuthManager:
             response = await self.client.post("/api/auth/login", body={
                 "username": username,
                 "password": password,
-            })
+            }, retry=True)
             self._store_tokens(response)
             logger.info(f"Authenticated as {username}")
         except APIError as e:
@@ -69,7 +69,7 @@ class AuthManager:
         try:
             response = await self.client.post("/api/auth/refresh", body={
                 "refresh_token": self._refresh_token,
-            })
+            }, retry=True)
             self._store_tokens(response)
             logger.info("Token refreshed")
         except APIError:

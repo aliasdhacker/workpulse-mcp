@@ -431,6 +431,8 @@ Bulk data entry with an LLM needs an undo button. Batches provide it:
 2. Every subsequent `create_expense` / `create_invoice` / `generate_invoice` / `create_contract` (and OCR-created expense) records `{type, id, endpoint}` in the active batch, unless an explicit `batch_id` is given.
 3. `rollback_batch(batch_id)` issues `DELETE` on each recorded endpoint in **reverse creation order**, and reports per-item success/failure. The batch is marked rolled back only when every item is gone (a 404 counts as already deleted); if any delete fails, run `rollback_batch` again to retry just the remaining items.
 
+A create that times out or gets a server error is not re-sent, because WorkPulse may already have saved it. Such a record is not in the batch: check WorkPulse before creating it again.
+
 State is persisted to `WORKPULSE_MCP_DATA_DIR/batches.json` (default `~/.workpulse-mcp/`) so batches survive server restarts. Rollback deletes data in WorkPulse — it is not reversible.
 
 Example session:

@@ -9,6 +9,11 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
+# Errors raised before any bytes of the request leave this machine.
+_NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+_MAY_HAVE_SAVED = "The record may have been saved; check WorkPulse before creating it again."
+
 
 class APIError(Exception):
     """API request error with optional status code and details."""
@@ -51,7 +56,12 @@ class WorkPulseClient:
     def _url(self, endpoint: str) -> str:
         return f"{self.base_url}/{endpoint.lstrip('/')}"
 
-    async def _request(self, method: str, url: str, **kwargs) -> httpx.Response:
+    async def _request(self, method: str, url: str, *, retry: bool = True, **kwargs) -> httpx.Response:
+        """Send a request with backoff.
+
+        With ``retry=False`` the request is only re-sent if it never reached the
+        server, so a create can't be applied twice.
+        """
         last_exc: Exception | None = None
         for attempt in range(self.max_retries):
             try:
@@ -60,7 +70,7 @@ class WorkPulseClient:
                 elapsed = time.monotonic() - start
                 logger.debug(f"{method} {url} -> {response.status_code} ({elapsed:.2f}s)")
 
-                if response.status_code >= 500 and attempt < self.max_retries - 1:
+                if response.status_code >= 500 and retry and attempt < self.max_retries - 1:
                     backoff = 2 ** attempt
                     logger.warning(f"Server error {response.status_code}, retrying in {backoff}s")
                     await asyncio.sleep(backoff)
@@ -70,6 +80,8 @@ class WorkPulseClient:
 
             except (httpx.NetworkError, httpx.TimeoutException) as e:
                 last_exc = e
+                if not retry and not isinstance(e, _NEVER_SENT):
+                    raise APIError(f"Network error: {e!r}. {_MAY_HAVE_SAVED}") from e
                 if attempt < self.max_retries - 1:
                     backoff = 2 ** attempt
                     logger.warning(f"Network error: {e}, retrying in {backoff}s")
@@ -79,7 +91,7 @@ class WorkPulseClient:
 
         raise APIError(f"Request failed after {self.max_retries} attempts") from last_exc
 
-    def _raise_for_error(self, response: httpx.Response):
+    def _raise_for_error(self, response: httpx.Response, note: str = ""):
         if response.status_code < 400:
             return
         try:
@@ -87,6 +99,8 @@ class WorkPulseClient:
             message = data.get("message", response.text)
         except Exception:
             message = response.text or f"HTTP {response.status_code}"
+        if note:
+            message = f"{message} {note}"
         raise APIError(message, status_code=response.status_code)
 
     async def get(self, endpoint: str, params: dict[str, Any] | None = None) -> Any:
@@ -97,10 +111,12 @@ class WorkPulseClient:
             return None
         return response.json()
 
-    async def post(self, endpoint: str, body: dict[str, Any] | None = None) -> Any:
+    async def post(self, endpoint: str, body: dict[str, Any] | None = None, *, retry: bool = False) -> Any:
+        """POST. Pass ``retry=True`` only for calls that are safe to repeat (auth)."""
         url = self._url(endpoint)
-        response = await self._request("POST", url, headers=self._headers(), json=body)
-        self._raise_for_error(response)
+        response = await self._request("POST", url, retry=retry, headers=self._headers(), json=body)
+        unsure = not retry and response.status_code >= 500
+        self._raise_for_error(response, note=_MAY_HAVE_SAVED if unsure else "")
         if response.status_code == 204:
             return None
         return response.json()
