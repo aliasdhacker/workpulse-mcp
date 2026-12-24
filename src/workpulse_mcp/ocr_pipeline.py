@@ -154,7 +154,7 @@ class OCRPipelineClient:
             if amount and amount > 0:
                 # Reconstruct date from billMonth + dueDay
                 bill_month = bill.get("billMonth", "")  # "YYYY-MM"
-                due_day = bill.get("dueDay", 1)
+                due_day = bill.get("dueDay") or 1  # the key may be present but null
                 date = f"{bill_month}-{int(due_day):02d}" if bill_month else ""
 
                 expense = {
