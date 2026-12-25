@@ -427,7 +427,7 @@ Automatically starts a batch (unless `dry_run`).
 
 Bulk data entry with an LLM needs an undo button. Batches provide it:
 
-1. `start_batch("week of Feb 24")` — becomes the *active* batch.
+1. `start_batch("week of Feb 24")` — becomes the *active* batch, until another batch is started or you roll it back (even if some deletes fail).
 2. Every subsequent `create_expense` / `create_invoice` / `generate_invoice` / `create_contract` (and OCR-created expense) records `{type, id, endpoint}` in the active batch, unless an explicit `batch_id` is given.
 3. `rollback_batch(batch_id)` issues `DELETE` on each recorded endpoint in **reverse creation order**, and reports per-item success/failure. The batch is marked rolled back only when every item is gone (a 404 counts as already deleted); if any delete fails, run `rollback_batch` again to retry just the remaining items.
 
