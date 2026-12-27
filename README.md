@@ -417,7 +417,7 @@ No parameters. Shows all batches with items, counts, active flag, and rollback s
 | `default_tax_category` | string | no | DEDUCTIBLE (default) |
 | `dry_run` | bool | no | Extract only; do not create expenses |
 
-Automatically starts a batch (unless `dry_run`).
+Automatically starts a batch (unless `dry_run`). It holds only this import and does not change the active batch.
 
 > Process all the documents in C:\statements\2026-Q1 and call the batch "Q1 2026 statements"
 

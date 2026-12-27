@@ -44,7 +44,7 @@ class BatchTracker:
         with open(self._file_path, "w") as f:
             json.dump(self._data, f, indent=2)
 
-    def start_batch(self, name: str) -> str:
+    def start_batch(self, name: str, *, activate: bool = True) -> str:
         batch_id = str(uuid.uuid4())
         self._data["batches"][batch_id] = {
             "id": batch_id,
@@ -53,7 +53,8 @@ class BatchTracker:
             "items": [],
             "rolled_back": False,
         }
-        self._data["active_batch"] = batch_id
+        if activate:
+            self._data["active_batch"] = batch_id
         self._save()
         return batch_id
 
