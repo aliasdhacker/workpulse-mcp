@@ -14,7 +14,7 @@ async def create_invoice(
     invoice_number: str,
     invoice_date: str,
     subtotal: float = 0.0,
-    total: float = 0.0,
+    total: float | None = None,
     status: str = "DRAFT",
     period_start: str = "",
     period_end: str = "",
@@ -34,7 +34,8 @@ async def create_invoice(
         invoice_number: Invoice number string (e.g. "INV-2026-001")
         invoice_date: Invoice date in YYYY-MM-DD format
         subtotal: Subtotal amount before adjustments
-        total: Total amount after adjustments/discounts
+        total: Total amount after adjustments/discounts. Defaults to subtotal;
+            required when an adjustment or discount is given
         status: One of: DRAFT, SENT, PAID (default: DRAFT)
         period_start: Billing period start date (YYYY-MM-DD)
         period_end: Billing period end date (YYYY-MM-DD)
@@ -50,6 +51,11 @@ async def create_invoice(
     status = status.upper()
     if status not in VALID_STATUSES:
         return f"Error: Invalid status '{status}'. Must be one of: {', '.join(sorted(VALID_STATUSES))}"
+
+    if total is None:
+        if adjustment or discount_amount or discount_percent:
+            return "Error: Give total (the amount after the adjustment or discount)"
+        total = subtotal
 
     client = get_client()
     auth = get_auth()
