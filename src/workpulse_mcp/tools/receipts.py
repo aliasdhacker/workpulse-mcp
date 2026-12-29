@@ -10,10 +10,18 @@ import os
 from ..client import APIError
 from ..server import mcp, get_client, get_auth, get_tracker
 from ..ocr_pipeline import OCRPipelineClient
+from .expenses import VALID_TAX_CATEGORIES
 
 SUPPORTED_EXTENSIONS = {
     ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tiff", ".tif", ".webp",
 }
+
+
+def _tax_category_error(value: str) -> str:
+    return (
+        f"Error: Invalid default_tax_category '{value}'. "
+        f"Must be one of: {', '.join(sorted(VALID_TAX_CATEGORIES))}"
+    )
 
 
 @mcp.tool()
@@ -39,6 +47,10 @@ async def process_document(
         default_tax_category: Tax category for created expenses (DEDUCTIBLE, PARTIALLY_DEDUCTIBLE, NON_DEDUCTIBLE)
         dry_run: If true, extract and show data without creating expenses
     """
+    default_tax_category = default_tax_category.upper()
+    if default_tax_category not in VALID_TAX_CATEGORIES:
+        return _tax_category_error(default_tax_category)
+
     if not os.path.exists(file_path):
         return f"Error: File not found: {file_path}"
 
@@ -141,6 +153,10 @@ async def process_documents_folder(
         default_tax_category: Tax category for created expenses (default: DEDUCTIBLE)
         dry_run: If true, extract and show data without creating expenses
     """
+    default_tax_category = default_tax_category.upper()
+    if default_tax_category not in VALID_TAX_CATEGORIES:
+        return _tax_category_error(default_tax_category)
+
     if not os.path.isdir(folder_path):
         return f"Error: Directory not found: {folder_path}"
 
