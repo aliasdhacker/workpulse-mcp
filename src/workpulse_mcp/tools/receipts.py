@@ -180,8 +180,15 @@ async def process_documents_folder(
             total_errors += 1
             continue
 
-        expenses = pipeline.to_expenses(raw_response)
-        debts = pipeline.extract_debts(raw_response)
+        try:
+            expenses = pipeline.to_expenses(raw_response)
+            debts = pipeline.extract_debts(raw_response)
+        except (ValueError, TypeError, AttributeError, OverflowError) as e:
+            # One odd value from the OCR model must not end the whole import
+            reason = f"unreadable pipeline output: {e}"
+            all_results.append({"file": filename, "status": "error", "reason": reason})
+            total_errors += 1
+            continue
         if debts:
             all_debts.extend(debts)
 
