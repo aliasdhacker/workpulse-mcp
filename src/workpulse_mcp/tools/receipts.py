@@ -157,7 +157,9 @@ async def process_documents_folder(
     batch_id = None
     if not dry_run:
         name = batch_name or os.path.basename(folder_path.rstrip("/\\"))
-        batch_id = tracker.start_batch(name)
+        # Items are recorded by ID below. Staying inactive keeps later manual
+        # entries out of this batch, so rolling it back can't delete them.
+        batch_id = tracker.start_batch(name, activate=False)
 
     pipeline = OCRPipelineClient()
     client = get_client()
