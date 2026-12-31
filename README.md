@@ -281,7 +281,7 @@ All tools return JSON text. IDs referenced below come from the lookup tools.
 | `invoice_number` | string | yes | e.g. "INV-2026-003" |
 | `invoice_date` | string | yes | YYYY-MM-DD |
 | `subtotal` | float | no | Subtotal before adjustments |
-| `total` | float | no | Total after adjustments/discounts |
+| `total` | float | no | Total after adjustments/discounts. Defaults to `subtotal`; required with an adjustment or discount |
 | `status` | string | no | DRAFT (default), SENT, PAID |
 | `period_start` | string | no | Billing period start YYYY-MM-DD |
 | `period_end` | string | no | Billing period end YYYY-MM-DD |
