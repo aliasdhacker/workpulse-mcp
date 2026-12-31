@@ -58,7 +58,11 @@ class BatchTracker:
         return batch_id
 
     def get_active_batch(self) -> str | None:
-        return self._data.get("active_batch")
+        bid = self._data.get("active_batch")
+        # Older state files can still point at a batch that was rolled back.
+        if bid and self._data["batches"].get(bid, {}).get("rolled_back"):
+            return None
+        return bid
 
     def record_item(self, batch_id: str | None, entity_type: str, entity_id: int):
         """Record a created item. Uses active batch if batch_id is None."""
@@ -95,6 +99,12 @@ class BatchTracker:
             return {"error": f"Batch {batch_id} not found"}
         if batch["rolled_back"]:
             return {"error": f"Batch '{batch['name']}' was already rolled back"}
+
+        # Stop collecting into this batch: a later record could never be rolled
+        # back, or (after a partial failure) would be deleted by the retry.
+        if self._data.get("active_batch") == batch_id:
+            self._data["active_batch"] = None
+            self._save()
 
         succeeded = 0
         failed = 0
