@@ -2,7 +2,11 @@
 
 import json
 
+import httpx
+import respx
+
 from workpulse_mcp.batch import BatchTracker
+from workpulse_mcp.client import WorkPulseClient
 from workpulse_mcp.ocr_pipeline import OCRPipelineClient
 from workpulse_mcp.tools import receipts
 
@@ -53,4 +57,35 @@ async def test_one_unreadable_file_does_not_stop_the_folder(monkeypatch, tmp_pat
     failed = summary["results"][1]
     assert (failed["file"], failed["status"]) == ("b.pdf", "error")
     assert "15th" in failed["reason"]
+    assert summary["batch_id"]
+
+
+async def test_dropped_connection_does_not_stop_the_folder(monkeypatch, tmp_path):
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    for name in ("a.pdf", "b.pdf", "c.pdf"):
+        (folder / name).write_bytes(b"x")
+
+    async def parse_file(self, file_path):
+        return _receipt(file_path[-5:])
+
+    client = WorkPulseClient("http://workpulse.test")
+    tracker = BatchTracker(str(tmp_path / "data"))
+    monkeypatch.setattr(OCRPipelineClient, "parse_file", parse_file)
+    monkeypatch.setattr(receipts, "get_client", lambda: client)
+    monkeypatch.setattr(receipts, "get_auth", FakeAuth)
+    monkeypatch.setattr(receipts, "get_tracker", lambda: tracker)
+
+    with respx.mock as mock:
+        route = mock.post("http://workpulse.test/api/expenses").mock(side_effect=[
+            httpx.Response(201, json={"id": 1}),
+            httpx.RemoteProtocolError("Server disconnected without sending a response."),
+            httpx.Response(201, json={"id": 3}),
+        ])
+        summary = json.loads(await receipts.process_documents_folder(str(folder)))
+    await client.close()
+
+    assert route.call_count == 3  # the unanswered create is not sent again
+    assert (summary["total_created"], summary["total_errors"]) == (2, 1)
+    assert "may have been saved" in summary["results"][1]["errors"][0]
     assert summary["batch_id"]

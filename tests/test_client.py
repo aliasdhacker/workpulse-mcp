@@ -28,6 +28,7 @@ async def client():
 @pytest.mark.parametrize("outcome", [
     httpx.ReadTimeout("slow"),
     httpx.ReadError("reset"),
+    httpx.RemoteProtocolError("Server disconnected without sending a response."),
     httpx.Response(504, text="gateway timeout"),
 ])
 async def test_create_is_not_resent_when_server_may_have_saved_it(client, outcome):
@@ -61,6 +62,17 @@ async def test_repeatable_requests_are_still_retried(client, method):
         )
         assert await getattr(client, method)("/api/expenses/1") == {"id": 1}
     assert route.call_count == 2
+
+
+@pytest.mark.parametrize("method", ["get", "put", "delete"])
+async def test_dropped_connection_is_retried_then_reported(client, method):
+    with respx.mock as mock:
+        route = mock.route(method=method.upper(), url=f"{BASE}/api/expenses/1").mock(
+            side_effect=httpx.RemoteProtocolError("Server disconnected")
+        )
+        with pytest.raises(APIError, match="after 3 attempts"):
+            await getattr(client, method)("/api/expenses/1")
+    assert route.call_count == 3
 
 
 async def test_login_is_still_retried(client):

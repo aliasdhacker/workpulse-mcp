@@ -12,6 +12,10 @@ logger = logging.getLogger(__name__)
 # Errors raised before any bytes of the request leave this machine.
 _NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 
+# Failures on the wire that become APIError. RemoteProtocolError is the server
+# hanging up before it answers; httpx does not class it as a NetworkError.
+_TRANSPORT_FAILURES = (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)
+
 _MAY_HAVE_SAVED = "The record may have been saved; check WorkPulse before creating it again."
 
 
@@ -78,7 +82,7 @@ class WorkPulseClient:
 
                 return response
 
-            except (httpx.NetworkError, httpx.TimeoutException) as e:
+            except _TRANSPORT_FAILURES as e:
                 last_exc = e
                 if not retry and not isinstance(e, _NEVER_SENT):
                     raise APIError(f"Network error: {e!r}. {_MAY_HAVE_SAVED}") from e
