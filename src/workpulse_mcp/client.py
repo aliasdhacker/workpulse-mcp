@@ -103,13 +103,23 @@ class WorkPulseClient:
             message = f"{message} {note}"
         raise APIError(message, status_code=response.status_code)
 
+    def _json(self, response: httpx.Response, note: str = "") -> Any:
+        """Parse a successful reply. A page from a proxy or login screen is an APIError."""
+        try:
+            return response.json()
+        except ValueError as e:
+            message = f"WorkPulse sent a reply that is not JSON (HTTP {response.status_code})."
+            if note:
+                message = f"{message} {note}"
+            raise APIError(message, status_code=response.status_code) from e
+
     async def get(self, endpoint: str, params: dict[str, Any] | None = None) -> Any:
         url = self._url(endpoint)
         response = await self._request("GET", url, headers=self._headers(), params=params)
         self._raise_for_error(response)
         if response.status_code == 204:
             return None
-        return response.json()
+        return self._json(response)
 
     async def post(self, endpoint: str, body: dict[str, Any] | None = None, *, retry: bool = False) -> Any:
         """POST. Pass ``retry=True`` only for calls that are safe to repeat (auth)."""
@@ -119,7 +129,7 @@ class WorkPulseClient:
         self._raise_for_error(response, note=_MAY_HAVE_SAVED if unsure else "")
         if response.status_code == 204:
             return None
-        return response.json()
+        return self._json(response, note="" if retry else _MAY_HAVE_SAVED)
 
     async def put(self, endpoint: str, body: dict[str, Any] | None = None) -> Any:
         url = self._url(endpoint)
@@ -127,7 +137,7 @@ class WorkPulseClient:
         self._raise_for_error(response)
         if response.status_code == 204:
             return None
-        return response.json()
+        return self._json(response)
 
     async def delete(self, endpoint: str) -> Any:
         url = self._url(endpoint)
@@ -135,4 +145,4 @@ class WorkPulseClient:
         self._raise_for_error(response)
         if response.status_code == 204:
             return None
-        return response.json()
+        return self._json(response)
