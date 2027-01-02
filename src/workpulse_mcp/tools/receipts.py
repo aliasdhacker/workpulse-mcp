@@ -68,8 +68,14 @@ async def process_document(
         await pipeline.close()
 
     # Map to WorkPulse expenses
-    expenses = pipeline.to_expenses(raw_response)
-    debts = pipeline.extract_debts(raw_response)
+    try:
+        expenses = pipeline.to_expenses(raw_response)
+        debts = pipeline.extract_debts(raw_response)
+    except (ValueError, TypeError, AttributeError, OverflowError) as e:
+        return (
+            f"Error: Could not read the OCR pipeline output for {file_path}. "
+            f"No expenses were created. Details: {e}"
+        )
 
     if not expenses and not debts:
         return json.dumps({

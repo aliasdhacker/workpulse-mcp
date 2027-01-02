@@ -286,7 +286,8 @@ async def test_middleware_401_without_token(protected_app):
     assert r.status_code == 401
     www = r.headers["www-authenticate"]
     assert www.startswith("Bearer ")
-    assert 'error="invalid_token"' in www
+    # RFC 6750 section 3.1: no error code in the challenge when no token was sent (mcp 2.4.0+)
+    assert "error" not in www
     assert f'resource_metadata="http://127.0.0.1:8888/.well-known/oauth-protected-resource/mcp"' in www
     assert r.json()["error"] == "invalid_token"
 
@@ -296,6 +297,7 @@ async def test_middleware_401_with_wrong_token(protected_app):
     async with _client(app) as c:
         r = await c.post("/mcp", json=INIT_BODY, headers={**MCP_HEADERS, "Authorization": "Bearer wrong-token-000000"})
     assert r.status_code == 401
+    assert 'error="invalid_token"' in r.headers["www-authenticate"]
 
 
 async def test_middleware_403_when_scope_missing():
